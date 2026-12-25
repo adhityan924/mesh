@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mesh · Inference cluster</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap row">
+    <div class="brand row"><svg width="35" height="36" viewBox="0 0 36 36" aria-hidden="true">
+      <path fill="#183ab9" d="M1 23 18 14 35 23 18 32Z"/><path fill="#517bff" d="M1 17 18 8 35 17 18 26Z"/><path fill="#224cfa" d="M1 11 18 2 35 11 18 20Z"/><path fill="white" d="M10 11 18 7 26 11 18 15Z"/>
+    </svg>Mesh</div>
+    <span class="subbrand">Inference cluster</span>
+    <span class="host push">GPT-2 small <span> / </span> Local CPU</span>
+    <button class="primary row" id="open"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M3 1.8 14 8 3 14.2Z"/></svg><span id="open-label">Run workload</span></button>
+  </div>
+</header>
+<main class="wrap">
+  <p role="status" id="status">Opening the recorded cluster traces…</p>
+  <div id="workspace" hidden>
+    <div class="row heading">
+      <h1>Cluster replay</h1><span class="tag" id="source"></span>
+      <nav class="row push" id="presets" aria-label="Choose trace"></nav>
+    </div>
+    <section aria-label="Full run metrics" id="stats" class="paper"></section>
+    <div class="columns">
+      <section class="plot" aria-label="Pipeline topology">
+        <div class="row plot-title"><h2>Pipeline topology</h2><div class="row push key" id="key"></div></div>
+        <div id="map"></div>
+        <div class="row player">
+          <button id="play" aria-label="Play replay"></button>
+          <input type="range" id="time" aria-label="Replay time in milliseconds" min="0" step="any">
+          <output id="clock" for="time"></output>
+          <select aria-label="Playback speed" id="speed">
+            <option value=".1">0.1×</option><option value=".25" selected>0.25×</option><option value="1">1×</option>
+          </select>
+        </div>
+      </section>
+      <aside class="paper">
+        <div class="row"><h2>Request inspector</h2><select class="push" id="request" aria-label="Inspect request"></select></div>
+        <div class="copy">
+          <h3>Prompt</h3><p id="prompt"></p>
+          <h3>Completion</h3><p id="output"></p>
+        </div>
+        <div id="job"></div>
+      </aside>
+    </div>
+    <div id="failure" class="row" hidden></div>
+    <section class="paper timing">
+      <div class="row"><h2>Worker timeline</h2><span id="focus" class="push"></span><button id="next">Next token</button></div>
+      <div id="tokenStrip" role="img"></div>
+      <p id="detail"></p>
+      <div id="tracks"></div>
+      <p class="hint">Select a block to inspect its request. Bars show compute time. Moving pulses indicate route direction only. Each segment above marks one token, blue for pipeline A and orange for B.</p>
+    </section>
+    <section class="paper comparison" id="comparison">
+      <div class="row"><h2>Recorded workload</h2><button id="export" title="Download this trace with prompts and output" class="push">Export trace JSON</button></div>
+      <p>Eight requests arrive together. Each trace shows the median run by duration across five trials. Throughput excludes startup.</p>
+      <div class="scroll">
+        <table><thead><tr><th>Configuration</th><th>Output tokens/s</th><th>p95 latency</th><th>Startup</th><th>Transfers</th><th>Token check</th></tr></thead>
+          <tbody id="runs"></tbody></table>
+      </div>
+      <details><summary>How to read these measurements</summary>
+        <p>Each pipeline runs two processes. The first computes GPT-2 blocks 1–6. The second receives the hidden states, computes blocks 7–12 and returns one token. Both keep their own attention cache. The map highlights the selected request’s route at the cursor. Its completion shows the full result.</p>
+        <p>Round robin alternates assignments. Least work balances the remaining output token budgets. The failure trial stops one worker and rebuilds interrupted requests on the surviving pipeline from their committed tokens.</p>
+        <p>Latency starts at burst submission and includes the queue. With eight requests the 95th percentile is the longest wait. Throughput excludes startup. Transfers count hidden state payload once per handoff. The token check compares greedy outputs with an unsplit model. These runs share one CPU host and cannot establish performance on a GPU fleet.</p>
+      </details>
+    </section>
+  </div>
+</main>
+<dialog aria-labelledby="dialog-title">
+  <form id="run">
+    <div class="row"><h2 id="dialog-title">Run workload</h2><button type="button" class="push" id="close">Close</button></div>
+    <p>Start a fresh set of local GPT-2 workers for eight concurrent requests.</p>
+    <label>Routing policy<select name="policy"><option value="work">Least work</option><option value="round">Round robin</option><option value="single">Single pipeline</option></select></label>
+    <label class="row"><input type="checkbox" name="fail">Stop a worker during generation</label>
+    <label>First prompt <span>(optional)</span><textarea name="prompt" maxlength="1024" rows="3" placeholder="Use the recorded workload"></textarea></label>
+    <small>Up to 128 GPT-2 tokens. Prompts stay local. Generated text can be inaccurate.</small>
+    <button class="primary" id="launch">Start run</button>
+    <p id="progress" role="status"></p>
+    <div id="stream"></div>
+  </form>
+</dialog>
+</body>
+</html>
